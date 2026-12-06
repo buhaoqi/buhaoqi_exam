@@ -1,5 +1,6 @@
 # 导入 Decimal，用于精确处理知识点关联权重。
 from decimal import Decimal
+from django.core.exceptions import ValidationError as DjangoValidationError
 
 # 导入 IntegrityError，用于处理数据库唯一约束的并发冲突。
 from django.db import IntegrityError, transaction
@@ -23,6 +24,7 @@ from .models import (
     Difficulty,
     QuestionStatus,
 )
+from .services import validate_question_options
 
 
 # ============================================================
@@ -399,58 +401,10 @@ class QuestionCreateSerializer(
         if not allowed:
             errors["question_type"] = "当前考试年度尚未配置该题型。"
 
-        # 提取所有选项标签。
-        labels = [item["label"] for item in options]
-
-        # 检查选项标签是否重复。
-        labels_are_unique = len(labels) == len(set(labels))
-        if not labels_are_unique:
-            errors["options"] = "选项标签不能重复。"
-
-        # 单选题和多选题必须恰好包含 A、B、C、D 四个选项。
-        if question_type in ("single", "multiple"):
-            if len(options) != 4 or set(labels) != {"A", "B", "C", "D"}:
-                errors["options"] = (
-                    "单选题和多选题必须且只能包含 A、B、C、D 四个选项。"
-                )
-
-        # 判断题必须恰好包含 A=正确、B=错误。
-        elif question_type == "judge":
-            expected = {
-                "A": "正确",
-                "B": "错误",
-            }
-
-            # 只有标签不重复且数量正确时，才进一步比较标签和内容。
-            if len(options) != 2 or not labels_are_unique:
-                errors["options"] = "判断题必须且只能包含 A、B 两个选项。"
-            else:
-                actual = {
-                    item["label"]: item["content"]
-                    for item in options
-                }
-
-                if actual != expected:
-                    errors["options"] = (
-                        "判断题必须使用 A=正确、B=错误两个选项。"
-                    )
-
-        # 统计正确答案数量。
-        correct_count = sum(
-            1 for item in options if item["is_correct"]
-        )
-
-        # 单选题必须且只能有一个正确答案。
-        if question_type == "single" and correct_count != 1:
-            errors["options"] = "单选题必须且只能有一个正确答案。"
-
-        # 多选题至少需要两个正确答案。
-        elif question_type == "multiple" and correct_count < 2:
-            errors["options"] = "多选题至少需要两个正确答案。"
-
-        # 判断题必须且只能有一个正确答案。
-        elif question_type == "judge" and correct_count != 1:
-            errors["options"] = "判断题必须且只能有一个正确答案。"
+        try:
+            validate_question_options(question_type, options)
+        except DjangoValidationError as exc:
+            errors["options"] = exc.messages
 
         # 提取知识点 ID 列表。
         knowledge_ids = [

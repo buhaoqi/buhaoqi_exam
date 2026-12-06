@@ -12,6 +12,8 @@ from catalog.models import (
     QuestionType,
 )
 from .models import Question, QuestionOption, QuestionKnowledgePoint
+from .services import validate_question_options
+from django.core.exceptions import ValidationError
 
 
 class QuestionCreateAPITests(TestCase):
@@ -107,4 +109,18 @@ class QuestionCreateAPITests(TestCase):
         response = self.client.post("/api/questions/", self.payload(content="重复题目"), format="json")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Question.objects.count(), 1)
+
+    def test_shared_publishing_rules_reject_wrong_judge_labels(self):
+        with self.assertRaises(ValidationError):
+            validate_question_options("judge", [
+                {"label": "A", "content": "是", "is_correct": True},
+                {"label": "B", "content": "否", "is_correct": False},
+            ])
+
+    def test_shared_publishing_rules_require_four_choice_labels(self):
+        with self.assertRaises(ValidationError):
+            validate_question_options("single", [
+                {"label": "A", "content": "甲", "is_correct": True},
+                {"label": "B", "content": "乙", "is_correct": False},
+            ])
 

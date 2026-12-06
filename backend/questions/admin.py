@@ -14,6 +14,7 @@ from .models import (
     QuestionStatus,
     Difficulty,
 )
+from .services import validate_question_options
 
 class QuestionOptionInlineFormSet(BaseInlineFormSet):
     """发布试题时校验选项和正确答案"""
@@ -42,27 +43,7 @@ class QuestionOptionInlineFormSet(BaseInlineFormSet):
             if data.get("content"):
                 options.append(data)
 
-        if len(options) < 2:
-            raise ValidationError("发布题目至少需要两个选项。")
-
-        correct_count = sum(
-            1 for item in options
-            if item.get("is_correct")
-        )
-
-        question_type = self.instance.question_type
-
-        if question_type == "single" and correct_count != 1:
-            raise ValidationError("单选题必须且只能有一个正确答案。")
-
-        if question_type == "multiple" and correct_count < 2:
-            raise ValidationError("多选题至少需要两个正确选项。")
-
-        if question_type == "judge":
-            if len(options) != 2 or correct_count != 1:
-                raise ValidationError(
-                    "判断题必须设置两个选项，并且只有一个正确答案。"
-                )
+        validate_question_options(self.instance.question_type, options)
 
 
 class QuestionKnowledgePointInlineFormSet(BaseInlineFormSet):
