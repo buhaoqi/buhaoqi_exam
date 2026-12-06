@@ -3,7 +3,7 @@
 from django.urls import path
 
 # 导入题目列表/新增视图和题目详情视图。
-from .views import QuestionListView, QuestionDetailView, AnswerSubmitView, AnswerHistoryView
+from .views import QuestionListView, QuestionDetailView, AnswerSubmitView, AnswerHistoryView, MistakeListView, KnowledgeStatsView
 
 
 # 定义题目应用的全部 API 路由。
@@ -15,4 +15,6 @@ urlpatterns = [
     path("<int:pk>/", QuestionDetailView.as_view(), name="question-detail"),
     path("answers/", AnswerSubmitView.as_view(), name="answer-submit"),
     path("answers/history/", AnswerHistoryView.as_view(), name="answer-history"),
+    path("mistakes/", MistakeListView.as_view(), name="mistake-list"),
+    path("knowledge-stats/", KnowledgeStatsView.as_view(), name="knowledge-stats"),
 ]

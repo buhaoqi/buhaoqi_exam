@@ -1,5 +1,6 @@
 # 导入 DRF 的响应对象和 HTTP 状态码。
 from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework import status
 
 # 导入 DRF 的通用列表、创建视图和详情视图。
@@ -12,6 +13,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAdminUser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.generics import CreateAPIView, ListAPIView
+from django.db.models import Count, OuterRef, Q, Subquery
 
 # 导入题目模型。
 from .models import Question
@@ -26,6 +28,7 @@ from .serializers import (
 # 导入题目分页类。
 from .pagination import QuestionPagination
 from .models import AnswerAttempt
+from catalog.models import KnowledgePoint
 from .answer_serializers import AnswerAttemptSerializer, AnswerSubmitSerializer
 
 
@@ -213,3 +216,56 @@ class AnswerHistoryView(ListAPIView):
 
     def get_queryset(self):
         return AnswerAttempt.objects.filter(user=self.request.user).select_related("question").prefetch_related("question__options")
+
+
+class MistakeListView(ListAPIView):
+    """每题仅显示最近一次作答仍然错误的错题。"""
+    permission_classes = [IsAuthenticated]
+    serializer_class = AnswerAttemptSerializer
+    pagination_class = QuestionPagination
+
+    def get_queryset(self):
+        latest_for_question = AnswerAttempt.objects.filter(
+            user=self.request.user, question_id=OuterRef("question_id")
+        ).order_by("-answered_at", "-id")
+        return AnswerAttempt.objects.filter(
+            user=self.request.user,
+            pk=Subquery(latest_for_question.values("pk")[:1]),
+            is_correct=False,
+        ).select_related("question").prefetch_related("question__options")
+
+
+class KnowledgeStatsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        points = KnowledgePoint.objects.filter(
+            question_relations__question__answer_attempts__user=request.user,
+            is_active=True,
+        ).annotate(
+            answered_count=Count(
+                "question_relations__question__answer_attempts",
+                filter=Q(question_relations__question__answer_attempts__user=request.user),
+                distinct=True,
+            ),
+            correct_count=Count(
+                "question_relations__question__answer_attempts",
+                filter=Q(
+                    question_relations__question__answer_attempts__user=request.user,
+                    question_relations__question__answer_attempts__is_correct=True,
+                ),
+                distinct=True,
+            ),
+        ).select_related("subject").order_by("subject_id", "sort_order", "id")
+        results = []
+        for point in points:
+            count = point.answered_count
+            results.append({
+                "knowledge_point_id": point.pk,
+                "name": point.name,
+                "subject_id": point.subject_id,
+                "answered_count": count,
+                "correct_count": point.correct_count,
+                "accuracy_percent": round(point.correct_count * 100 / count, 1) if count else 0,
+            })
+        return Response(results)

@@ -238,6 +238,9 @@ class StudentAnswerTests(TestCase):
         )
         for label, correct in [("A", True), ("B", False), ("C", False), ("D", False)]:
             QuestionOption.objects.create(question=question, label=label, content=label, is_correct=correct)
+        QuestionKnowledgePoint.objects.create(
+            question=question, knowledge_point=self.point, is_primary=True
+        )
         return question
 
     def test_submit_answer_is_server_scored_and_history_is_private(self):
@@ -266,4 +269,32 @@ class StudentAnswerTests(TestCase):
         }, format="json")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(AnswerAttempt.objects.count(), 0)
+
+    def test_mistakes_and_knowledge_stats_are_private_and_update_after_correct_retry(self):
+        question = self.create_published_question()
+        wrong = self.client.post("/api/questions/answers/", {
+            "question": question.pk, "selected_labels": ["B"],
+        }, format="json")
+        self.assertEqual(wrong.status_code, 201)
+        mistakes = self.client.get("/api/questions/mistakes/")
+        self.assertEqual(mistakes.data["count"], 1)
+
+        stats = self.client.get("/api/questions/knowledge-stats/")
+        self.assertEqual(stats.data[0]["answered_count"], 1)
+        self.assertEqual(stats.data[0]["accuracy_percent"], 0)
+
+        self.client.post("/api/questions/answers/", {
+            "question": question.pk, "selected_labels": ["A"],
+        }, format="json")
+        self.assertEqual(self.client.get("/api/questions/mistakes/").data["count"], 0)
+        stats = self.client.get("/api/questions/knowledge-stats/")
+        self.assertEqual(stats.data[0]["answered_count"], 2)
+        self.assertEqual(stats.data[0]["correct_count"], 1)
+        self.assertEqual(stats.data[0]["accuracy_percent"], 50)
+
+        from rest_framework.authtoken.models import Token
+        other = get_user_model().objects.create_user(username="learner_empty", password="OtherPass_928!")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=other).key}")
+        self.assertEqual(self.client.get("/api/questions/mistakes/").data["count"], 0)
+        self.assertEqual(self.client.get("/api/questions/knowledge-stats/").data, [])
 
