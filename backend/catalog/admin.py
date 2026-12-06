@@ -8,6 +8,8 @@ from .models import (
     Chapter,
     KnowledgePoint,
     ExamSeasonQuestionType,
+    ExamPaper,
+    ExamPaperSection,
 )
 
 
@@ -99,3 +101,17 @@ class ExamSeasonQuestionTypeAdmin(admin.ModelAdmin):
 
     list_filter = ("question_type",)
     autocomplete_fields = ("exam_season",)
+
+
+class ExamPaperSectionInline(admin.TabularInline):
+    model = ExamPaperSection
+    extra = 3
+
+
+@admin.register(ExamPaper)
+class ExamPaperAdmin(admin.ModelAdmin):
+    list_display = ("name", "exam_season", "duration_minutes", "status", "total_questions", "total_score")
+    list_filter = ("status", "exam_season__product", "exam_season__year")
+    search_fields = ("name", "exam_season__name", "exam_season__product__name")
+    autocomplete_fields = ("exam_season",)
+    inlines = (ExamPaperSectionInline,)

@@ -428,3 +428,92 @@ class ExamSeasonQuestionType(models.Model):
 
     def __str__(self):
         return f"{self.exam_season} - {self.get_question_type_display()}"
+
+
+class ExamPaper(models.Model):
+    """可配置的模拟试卷；满分由题型配置汇总得出。"""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "草稿"
+        PUBLISHED = "published", "已发布"
+        ARCHIVED = "archived", "已归档"
+
+    exam_season = models.ForeignKey(
+        ExamSeason, on_delete=models.PROTECT,
+        related_name="papers", verbose_name="考试年度",
+    )
+    name = models.CharField(max_length=120, verbose_name="试卷名称")
+    duration_minutes = models.PositiveSmallIntegerField(default=120, verbose_name="考试时长（分钟）")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT, verbose_name="状态")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "id"]
+        constraints = [models.UniqueConstraint(
+            fields=["exam_season", "name"], name="unique_paper_name_per_season"
+        )]
+
+    @property
+    def total_questions(self):
+        return sum(section.question_count for section in self.sections.all())
+
+    @property
+    def total_score(self):
+        return sum(section.question_count * section.points_per_question for section in self.sections.all())
+
+    def __str__(self):
+        return f"{self.exam_season} - {self.name}"
+
+
+class ExamPaperSection(models.Model):
+    """试卷内某一题型的题量与单题分值。"""
+
+    paper = models.ForeignKey(ExamPaper, on_delete=models.CASCADE, related_name="sections", verbose_name="所属试卷")
+    question_type = models.CharField(max_length=20, choices=QuestionType.choices, verbose_name="题型")
+    question_count = models.PositiveSmallIntegerField(verbose_name="题量")
+    points_per_question = models.PositiveSmallIntegerField(verbose_name="每题分值")
+    sort_order = models.PositiveSmallIntegerField(default=0, verbose_name="排序")
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["paper", "question_type"], name="unique_question_type_per_paper"),
+            models.CheckConstraint(condition=models.Q(question_count__gt=0), name="paper_section_count_positive"),
+            models.CheckConstraint(condition=models.Q(points_per_question__gt=0), name="paper_section_score_positive"),
+        ]
+
+    def __str__(self):
+        return f"{self.paper.name} - {self.get_question_type_display()}: {self.question_count}题/{self.points_per_question}分"
+
+
+class ExamSession(models.Model):
+    """学生的一次模拟考试。"""
+    class Status(models.TextChoices):
+        IN_PROGRESS = "in_progress", "进行中"
+        SUBMITTED = "submitted", "已交卷"
+
+    user = models.ForeignKey("accounts.User", on_delete=models.CASCADE, related_name="exam_sessions")
+    paper = models.ForeignKey(ExamPaper, on_delete=models.PROTECT, related_name="sessions")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.IN_PROGRESS)
+    started_at = models.DateTimeField(auto_now_add=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    score = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-started_at", "-id"]
+
+
+class ExamSessionQuestion(models.Model):
+    """考试开始时固定的题目、顺序和分值。"""
+    session = models.ForeignKey(ExamSession, on_delete=models.CASCADE, related_name="items")
+    question = models.ForeignKey("questions.Question", on_delete=models.PROTECT)
+    sort_order = models.PositiveSmallIntegerField()
+    points = models.PositiveSmallIntegerField()
+    selected_labels = models.JSONField(default=list, blank=True)
+    is_correct = models.BooleanField(null=True, blank=True)
+    earned_points = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+        constraints = [models.UniqueConstraint(fields=["session", "question"], name="unique_question_per_exam_session")]
