@@ -291,6 +291,10 @@ class StudentAnswerTests(TestCase):
         self.assertEqual(stats.data[0]["answered_count"], 2)
         self.assertEqual(stats.data[0]["correct_count"], 1)
         self.assertEqual(stats.data[0]["accuracy_percent"], 50)
+        recommendations = self.client.get("/api/questions/review-recommendations/")
+        self.assertEqual(recommendations.status_code, 200)
+        self.assertEqual(recommendations.data["weak_knowledge_points"][0]["knowledge_point_id"], self.point.pk)
+        self.assertEqual(recommendations.data["unresolved_mistakes"], [])
 
         from rest_framework.authtoken.models import Token
         other = get_user_model().objects.create_user(username="learner_empty", password="OtherPass_928!")

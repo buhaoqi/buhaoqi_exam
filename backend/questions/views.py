@@ -273,6 +273,31 @@ class KnowledgeStatsView(APIView):
         return Response(results)
 
 
+class ReviewRecommendationsView(APIView):
+    """透明的规则型复习建议：低正确率知识点与仍未订正错题。"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        stats_response = KnowledgeStatsView().get(request)
+        weakest_points = sorted(
+            stats_response.data,
+            key=lambda item: (item["accuracy_percent"], -item["answered_count"], item["knowledge_point_id"]),
+        )[:3]
+        latest_for_question = AnswerAttempt.objects.filter(
+            user=request.user, question_id=OuterRef("question_id")
+        ).order_by("-answered_at", "-id")
+        queryset = AnswerAttempt.objects.filter(
+            user=request.user,
+            pk=Subquery(latest_for_question.values("pk")[:1]),
+            is_correct=False,
+        ).select_related("question").order_by("-answered_at")[:5]
+        return Response({
+            "weak_knowledge_points": weakest_points,
+            "unresolved_mistakes": AnswerAttemptSerializer(queryset, many=True).data,
+            "basis": "根据本人历史答题正确率和最近一次仍答错的题目生成。",
+        })
+
+
 class PracticeQuestionListView(ListAPIView):
     """学生可见的已发布题目列表，不返回答案和解析。"""
     permission_classes = [IsAuthenticated]
