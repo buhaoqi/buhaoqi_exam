@@ -298,3 +298,22 @@ class StudentAnswerTests(TestCase):
         self.assertEqual(self.client.get("/api/questions/mistakes/").data["count"], 0)
         self.assertEqual(self.client.get("/api/questions/knowledge-stats/").data, [])
 
+    def test_practice_browse_filters_published_questions_without_revealing_answers(self):
+        self.subject.exam_season.status = "published"
+        self.subject.exam_season.save(update_fields=["status"])
+        question = self.create_published_question()
+        listing = self.client.get("/api/questions/practice/questions/", {
+            "subject": self.subject.pk, "knowledge_point": self.point.pk,
+        })
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(listing.data["count"], 1)
+        item = listing.data["results"][0]
+        self.assertNotIn("analysis", item)
+        self.assertNotIn("is_correct", item["options"][0])
+
+        detail = self.client.get(f"/api/questions/practice/questions/{question.pk}/")
+        self.assertEqual(detail.status_code, 200)
+        self.assertNotIn("analysis", detail.data)
+        invalid = self.client.get("/api/questions/practice/questions/?chapter=abc")
+        self.assertEqual(invalid.status_code, 400)
+

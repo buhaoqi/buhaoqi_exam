@@ -13,6 +13,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAdminUser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.generics import CreateAPIView, ListAPIView
+from rest_framework.generics import RetrieveAPIView
 from django.db.models import Count, OuterRef, Q, Subquery
 
 # 导入题目模型。
@@ -23,6 +24,7 @@ from .serializers import (
     QuestionListSerializer,
     QuestionDetailSerializer,
     QuestionCreateSerializer,
+    PracticeQuestionSerializer,
 )
 
 # 导入题目分页类。
@@ -269,3 +271,43 @@ class KnowledgeStatsView(APIView):
                 "accuracy_percent": round(point.correct_count * 100 / count, 1) if count else 0,
             })
         return Response(results)
+
+
+class PracticeQuestionListView(ListAPIView):
+    """学生可见的已发布题目列表，不返回答案和解析。"""
+    permission_classes = [IsAuthenticated]
+    serializer_class = PracticeQuestionSerializer
+    pagination_class = QuestionPagination
+
+    def get_queryset(self):
+        queryset = Question.objects.filter(
+            status="published",
+            subject__is_active=True,
+            subject__exam_season__status="published",
+            subject__exam_season__product__is_active=True,
+        ).select_related("subject", "chapter").prefetch_related("options")
+        filters = {
+            "product": "subject__exam_season__product_id",
+            "year": "subject__exam_season__year",
+            "subject": "subject_id",
+            "chapter": "chapter_id",
+            "knowledge_point": "knowledge_relations__knowledge_point_id",
+        }
+        for parameter, field in filters.items():
+            value = self.request.query_params.get(parameter)
+            if value:
+                if not value.isdigit() or int(value) < 1:
+                    raise ValidationError({parameter: "必须是正整数。"})
+                queryset = queryset.filter(**{field: int(value)})
+        return queryset.distinct()
+
+
+class PracticeQuestionDetailView(RetrieveAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = PracticeQuestionSerializer
+    queryset = Question.objects.filter(
+        status="published",
+        subject__is_active=True,
+        subject__exam_season__status="published",
+        subject__exam_season__product__is_active=True,
+    ).select_related("subject", "chapter").prefetch_related("options")

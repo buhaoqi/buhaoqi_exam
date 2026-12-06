@@ -194,6 +194,22 @@ class QuestionDetailSerializer(serializers.ModelSerializer):
         ]
 
 
+class PracticeOptionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = QuestionOption
+        fields = ["label", "content", "sort_order"]
+
+
+class PracticeQuestionSerializer(serializers.ModelSerializer):
+    options = PracticeOptionSerializer(many=True, read_only=True)
+    subject_name = serializers.CharField(source="subject.name", read_only=True)
+    chapter_name = serializers.CharField(source="chapter.name", read_only=True, allow_null=True)
+
+    class Meta:
+        model = Question
+        fields = ["id", "subject", "subject_name", "chapter", "chapter_name", "question_type", "difficulty", "content", "options"]
+
+
 # ============================================================
 # 四、题目来源 Serializer
 # ============================================================
