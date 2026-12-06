@@ -84,6 +84,15 @@ class ExamSessionFlowTests(TestCase):
         response = self.client.get(f"/api/catalog/exam-sessions/{session.pk}/")
         self.assertEqual(response.status_code, 404)
 
+    def test_exam_history_only_lists_current_students_sessions(self):
+        own = ExamSession.objects.create(user=self.user, paper=self.paper)
+        other = get_user_model().objects.create_user(username="history_other", password="TestPass_928!")
+        ExamSession.objects.create(user=other, paper=self.paper)
+        response = self.client.get("/api/catalog/exam-sessions/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["id"], own.pk)
+
     def test_timeout_auto_submits_and_locks_answers(self):
         start = self.client.post("/api/catalog/exam-sessions/", {"paper": self.paper.pk}, format="json")
         session = ExamSession.objects.get(pk=start.data["id"])

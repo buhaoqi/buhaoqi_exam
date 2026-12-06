@@ -76,6 +76,18 @@ def session_payload(session, reveal=False):
 class ExamSessionStartView(APIView):
     permission_classes = [IsAuthenticated]
 
+    def get(self, request):
+        sessions = ExamSession.objects.filter(user=request.user).select_related("paper").order_by("-started_at", "-id")[:50]
+        return Response([{
+            "id": session.pk,
+            "paper": session.paper.name,
+            "status": session.status,
+            "started_at": session.started_at,
+            "submitted_at": session.submitted_at,
+            "score": session.score,
+            "total_score": session.paper.total_score,
+        } for session in sessions])
+
     @transaction.atomic
     def post(self, request):
         paper_id = request.data.get("paper")
