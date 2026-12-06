@@ -15,6 +15,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.generics import CreateAPIView, ListAPIView
 from rest_framework.generics import RetrieveAPIView
 from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Sum
+from django.utils import timezone
 
 # 导入题目模型。
 from .models import Question
@@ -283,6 +285,19 @@ class ReviewRecommendationsView(APIView):
             stats_response.data,
             key=lambda item: (item["accuracy_percent"], -item["answered_count"], item["knowledge_point_id"]),
         )[:3]
+        weak_ids = [item["knowledge_point_id"] for item in weakest_points]
+        suggested_questions = Question.objects.filter(
+            status="published",
+            subject__is_active=True,
+            subject__exam_season__status="published",
+            subject__exam_season__product__is_active=True,
+            knowledge_relations__knowledge_point_id__in=weak_ids,
+        ).exclude(
+            answer_attempts__user=request.user,
+            answer_attempts__is_correct=True,
+        ).distinct().select_related(
+            "subject", "chapter"
+        ).prefetch_related("options").order_by("difficulty", "id")[:5]
         latest_for_question = AnswerAttempt.objects.filter(
             user=request.user, question_id=OuterRef("question_id")
         ).order_by("-answered_at", "-id")
@@ -294,6 +309,9 @@ class ReviewRecommendationsView(APIView):
         return Response({
             "weak_knowledge_points": weakest_points,
             "unresolved_mistakes": AnswerAttemptSerializer(queryset, many=True).data,
+            "suggested_questions": PracticeQuestionSerializer(
+                suggested_questions, many=True, context={"request": request}
+            ).data,
             "basis": "根据本人历史答题正确率和最近一次仍答错的题目生成。",
         })
 
@@ -328,6 +346,37 @@ class BookmarkDeleteView(APIView):
         if not deleted:
             return Response(status=status.HTTP_404_NOT_FOUND)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class LearningOverviewView(APIView):
+    """首页需要的轻量学习概览。"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        attempts = AnswerAttempt.objects.filter(user=request.user)
+        today = timezone.localdate()
+        today_attempts = attempts.filter(answered_at__date=today)
+        total = attempts.count()
+        correct = attempts.filter(is_correct=True).count()
+
+        latest_for_question = AnswerAttempt.objects.filter(
+            user=request.user, question_id=OuterRef("question_id")
+        ).order_by("-answered_at", "-id")
+        unresolved_count = AnswerAttempt.objects.filter(
+            user=request.user,
+            pk=Subquery(latest_for_question.values("pk")[:1]),
+            is_correct=False,
+        ).count()
+
+        return Response({
+            "today_answered_count": today_attempts.count(),
+            "today_correct_count": today_attempts.filter(is_correct=True).count(),
+            "total_answered_count": total,
+            "total_correct_count": correct,
+            "accuracy_percent": round(correct * 100 / total, 1) if total else 0,
+            "unresolved_mistake_count": unresolved_count,
+            "total_study_seconds": attempts.aggregate(total=Sum("elapsed_seconds"))["total"] or 0,
+        })
 
 
 class PracticeQuestionListView(ListAPIView):

@@ -295,6 +295,7 @@ class StudentAnswerTests(TestCase):
         self.assertEqual(recommendations.status_code, 200)
         self.assertEqual(recommendations.data["weak_knowledge_points"][0]["knowledge_point_id"], self.point.pk)
         self.assertEqual(recommendations.data["unresolved_mistakes"], [])
+        self.assertEqual(recommendations.data["suggested_questions"], [])
 
         from rest_framework.authtoken.models import Token
         other = get_user_model().objects.create_user(username="learner_empty", password="OtherPass_928!")
@@ -349,4 +350,18 @@ class StudentAnswerTests(TestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=other).key}")
         self.assertEqual(self.client.get("/api/questions/bookmarks/").data["count"], 0)
         self.assertEqual(self.client.delete(f"/api/questions/bookmarks/{first.data['id']}/").status_code, 404)
+
+    def test_learning_overview_aggregates_only_current_student(self):
+        question = self.create_published_question()
+        for selected in (["B"], ["A"]):
+            response = self.client.post("/api/questions/answers/", {
+                "question": question.pk, "selected_labels": selected, "elapsed_seconds": 12,
+            }, format="json")
+            self.assertEqual(response.status_code, 201)
+        data = self.client.get("/api/questions/learning-overview/").data
+        self.assertEqual(data["today_answered_count"], 2)
+        self.assertEqual(data["total_correct_count"], 1)
+        self.assertEqual(data["accuracy_percent"], 50)
+        self.assertEqual(data["unresolved_mistake_count"], 0)
+        self.assertEqual(data["total_study_seconds"], 24)
 
