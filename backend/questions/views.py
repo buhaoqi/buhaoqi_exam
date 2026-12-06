@@ -1,0 +1,191 @@
+# 导入 DRF 的响应对象和 HTTP 状态码。
+from rest_framework.response import Response
+from rest_framework import status
+
+# 导入 DRF 的通用列表、创建视图和详情视图。
+from rest_framework.generics import ListCreateAPIView, RetrieveAPIView
+
+# 导入 DRF 的数据校验异常。
+from rest_framework.exceptions import ValidationError
+
+# 导入 DRF 管理员权限。
+from rest_framework.permissions import IsAdminUser
+
+# 导入题目模型。
+from .models import Question
+
+# 导入题目列表、详情和新增题目序列化器。
+from .serializers import (
+    QuestionListSerializer,
+    QuestionDetailSerializer,
+    QuestionCreateSerializer,
+)
+
+# 导入题目分页类。
+from .pagination import QuestionPagination
+
+
+# 定义题目列表和新增题目 API 视图。
+class QuestionListView(ListCreateAPIView):
+    # 指定题目列表接口使用的默认序列化器。
+    serializer_class = QuestionListSerializer
+
+    # 指定题目列表接口使用的分页类。
+    pagination_class = QuestionPagination
+
+    # 仅允许管理员访问列表和新增接口。
+    permission_classes = [IsAdminUser]
+
+    # 根据请求方法选择对应的序列化器。
+    def get_serializer_class(self):
+        # POST 请求使用新增题目序列化器，负责校验和创建。
+        if self.request.method == "POST":
+            return QuestionCreateSerializer
+
+        # GET 请求继续使用原有列表序列化器。
+        return QuestionListSerializer
+
+    # 获取题目查询集，供 GET 列表接口使用。
+    def get_queryset(self):
+        # 查询题目，并提前关联科目和章节，减少数据库查询。
+        queryset = Question.objects.select_related(
+            "subject",
+            "chapter",
+        )
+
+        # 获取前端传入的科目 ID。
+        subject_id = self.request.query_params.get("subject")
+
+        # 如果传入科目 ID，则先校验再筛选。
+        if subject_id:
+            # 科目 ID 必须是正整数字符串。
+            if not subject_id.isdigit() or int(subject_id) <= 0:
+                raise ValidationError({"subject": "科目 ID 必须是正整数。"})
+
+            # 按科目 ID 筛选题目。
+            queryset = queryset.filter(subject_id=int(subject_id))
+
+        # 获取前端传入的章节 ID。
+        chapter_id = self.request.query_params.get("chapter")
+
+        # 如果传入章节 ID，则先校验再筛选。
+        if chapter_id:
+            # 章节 ID 必须是正整数字符串。
+            if not chapter_id.isdigit() or int(chapter_id) <= 0:
+                raise ValidationError({"chapter": "章节 ID 必须是正整数。"})
+
+            # 按章节 ID 筛选题目。
+            queryset = queryset.filter(chapter_id=int(chapter_id))
+
+        # 获取前端传入的题型。
+        question_type = self.request.query_params.get("question_type")
+
+        # 如果传入题型，则校验题型是否合法。
+        if question_type:
+            # 从题目模型字段中读取允许的题型。
+            allowed_types = dict(
+                Question._meta.get_field("question_type").choices
+            )
+
+            # 不在允许范围内的题型直接报错。
+            if question_type not in allowed_types:
+                raise ValidationError({"question_type": "无效的题型。"})
+
+            # 按题型筛选题目。
+            queryset = queryset.filter(question_type=question_type)
+
+        # 获取前端传入的难度。
+        difficulty = self.request.query_params.get("difficulty")
+
+        # 如果传入难度，则校验难度是否合法。
+        if difficulty:
+            # 难度必须是数字。
+            if not difficulty.isdigit():
+                raise ValidationError({"difficulty": "难度必须是有效数字。"})
+
+            # 将难度转换为整数。
+            difficulty = int(difficulty)
+
+            # 从题目模型字段中读取允许的难度值。
+            allowed_difficulties = dict(
+                Question._meta.get_field("difficulty").choices
+            )
+
+            # 不在允许范围内的难度直接报错。
+            if difficulty not in allowed_difficulties:
+                raise ValidationError({"difficulty": "无效的难度值。"})
+
+            # 按难度筛选题目。
+            queryset = queryset.filter(difficulty=difficulty)
+
+        # 获取前端传入的题目状态。
+        question_status = self.request.query_params.get("status")
+
+        # 如果传入状态，则校验状态是否合法。
+        if question_status:
+            # 从题目模型字段中读取允许的状态。
+            allowed_statuses = dict(
+                Question._meta.get_field("status").choices
+            )
+
+            # 不在允许范围内的状态直接报错。
+            if question_status not in allowed_statuses:
+                raise ValidationError({"status": "无效的题目状态。"})
+
+            # 按状态筛选题目。
+            queryset = queryset.filter(status=question_status)
+
+        # 返回筛选后的题目查询集。
+        return queryset
+
+    # 重写创建响应，使 POST 成功后返回完整题目详情。
+    def create(self, request, *args, **kwargs):
+        # 使用新增题目序列化器解析并校验请求 JSON。
+        serializer = self.get_serializer(data=request.data)
+
+        # 校验失败时由 DRF 返回 HTTP 400 和具体错误信息。
+        serializer.is_valid(raise_exception=True)
+
+        # 保存题目、选项和知识点关联；创建逻辑由 Serializer 负责。
+        question = serializer.save()
+
+        # 重新查询刚创建的题目，并预加载详情所需的关联数据。
+        question = Question.objects.select_related(
+            "subject",
+            "chapter",
+        ).prefetch_related(
+            "options",
+            "knowledge_relations__knowledge_point",
+        ).get(pk=question.pk)
+
+        # 使用详情序列化器生成响应数据，而不是返回创建请求格式。
+        response_serializer = QuestionDetailSerializer(
+            question,
+            context=self.get_serializer_context(),
+        )
+
+        # 返回 HTTP 201 Created 和新题目的完整详情。
+        return Response(
+            response_serializer.data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+# 定义题目详情 API 视图。
+class QuestionDetailView(RetrieveAPIView):
+    # 指定详情接口使用的序列化器。
+    serializer_class = QuestionDetailSerializer
+
+    # 仅允许管理员访问题目详情。
+    permission_classes = [IsAdminUser]
+
+    # 获取题目详情查询集。
+    def get_queryset(self):
+        # 关联科目、章节，并预加载选项和知识点关联。
+        return Question.objects.select_related(
+            "subject",
+            "chapter",
+        ).prefetch_related(
+            "options",
+            "knowledge_relations__knowledge_point",
+        )

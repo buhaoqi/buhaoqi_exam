@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.0",
+  "exam": {
+    "product_code": "A1",
+    "subject_code": "A1-S3",
+    "year": 2027
+  },
+  "questions": [
+    {
+      "import_code": "TX-ROLLBACK-2027-001",
+      "question_type": "single",
+      "difficulty": 1,
+      "content": "\u3010\u4e8b\u52a1\u56de\u6eda\u6d4b\u8bd5\u3011\u7b2c\u4e00\u9053\u9898\uff1a\u4e0b\u5217\u54ea\u9879\u5c5e\u4e8e\u6570\u636e\u5e93\u7ba1\u7406\u7cfb\u7edf\uff1f",
+      "analysis": "\u672c\u9898\u7528\u4e8e\u6d4b\u8bd5\u6279\u91cf\u5bfc\u5165\u4e8b\u52a1\u56de\u6eda\u3002",
+      "chapter_code": "ch01",
+      "options": [
+        {
+          "label": "A",
+          "content": "\u6570\u636e\u5e93\u7ba1\u7406\u7cfb\u7edf"
+        },
+        {
+          "label": "B",
+          "content": "\u663e\u793a\u5668"
+        },
+        {
+          "label": "C",
+          "content": "\u952e\u76d8"
+        },
+        {
+          "label": "D",
+          "content": "\u9f20\u6807"
+        }
+      ],
+      "answer": [
+        "A"
+      ],
+      "knowledge_points": [
+        {
+          "code": "30101",
+          "is_primary": true,
+          "weight": "1.00"
+        }
+      ],
+      "source": {
+        "name": "\u4e8b\u52a1\u56de\u6eda\u6d4b\u8bd5",
+        "year": 2027,
+        "note": "\u7b2c\u4e00\u9053\u5408\u6cd5\u6d4b\u8bd5\u9898\uff0c\u9884\u671f\u5728\u5931\u8d25\u540e\u4e5f\u4e0d\u4fdd\u7559"
+      }
+    },
+    {
+      "import_code": "TX-ROLLBACK-2027-002",
+      "question_type": "single",
+      "difficulty": 1,
+      "content": "\u3010\u4e8b\u52a1\u56de\u6eda\u6d4b\u8bd5\u3011\u7b2c\u4e8c\u9053\u9898\uff1a\u4e0b\u5217\u54ea\u9879\u5c5e\u4e8e\u6570\u636e\u5e93\uff1f",
+      "analysis": "\u672c\u9898\u7684\u9009\u9879 D \u5305\u542b\u6545\u610f\u8bbe\u7f6e\u7684\u975e\u6cd5 Unicode \u5b57\u7b26\u3002",
+      "chapter_code": "ch01",
+      "options": [
+        {
+          "label": "A",
+          "content": "\u6709\u7ec4\u7ec7\u7684\u6570\u636e\u96c6\u5408"
+        },
+        {
+          "label": "B",
+          "content": "\u663e\u793a\u5668"
+        },
+        {
+          "label": "C",
+          "content": "\u952e\u76d8"
+        },
+        {
+          "label": "D",
+          "content": "\u6545\u610f\u89e6\u53d1\u5199\u5165\u5f02\u5e38\uff1a\ud800"
+        }
+      ],
+      "answer": [
+        "A"
+      ],
+      "knowledge_points": [
+        {
+          "code": "30101",
+          "is_primary": true,
+          "weight": "1.00"
+        }
+      ],
+      "source": {
+        "name": "\u4e8b\u52a1\u56de\u6eda\u6d4b\u8bd5",
+        "year": 2027,
+        "note": "\u7b2c\u4e8c\u9053\u9898\u7528\u4e8e\u5728\u9009\u9879\u5199\u5165\u9636\u6bb5\u89e6\u53d1\u5f02\u5e38"
+      }
+    }
+  ]
+}

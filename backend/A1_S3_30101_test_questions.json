@@ -1,0 +1,245 @@
+{
+  "schema_version": "1.0",
+  "exam": {
+    "product_code": "A1",
+    "subject_code": "A1-S3",
+    "year": 2027
+  },
+  "questions": [
+    {
+      "import_code": "A1S3-2027-30101-001",
+      "question_type": "single",
+      "difficulty": 1,
+      "content": "下列关于数据库的说法，正确的是哪一项？",
+      "analysis": "数据库是长期存储在计算机内、有组织、可共享的数据集合。",
+      "chapter_code": "ch01",
+      "options": [
+        {
+          "label": "A",
+          "content": "数据库是长期存储、有组织、可共享的数据集合"
+        },
+        {
+          "label": "B",
+          "content": "数据库只能存储文本数据"
+        },
+        {
+          "label": "C",
+          "content": "数据库中的数据不能被修改"
+        },
+        {
+          "label": "D",
+          "content": "数据库必须由一个用户独占使用"
+        }
+      ],
+      "answer": [
+        "A"
+      ],
+      "knowledge_points": [
+        {
+          "code": "30101",
+          "is_primary": true,
+          "weight": "1.00"
+        }
+      ],
+      "source": {
+        "name": "批量导入测试题",
+        "year": 2027,
+        "note": "用于验证 JSON 导入命令的单选题样例"
+      }
+    },
+    {
+      "import_code": "A1S3-2027-30101-002",
+      "question_type": "single",
+      "difficulty": 2,
+      "content": "数据库管理系统（DBMS）的主要作用是什么？",
+      "analysis": "DBMS 是位于用户与操作系统之间、用于科学组织和管理数据的软件。",
+      "chapter_code": "ch01",
+      "options": [
+        {
+          "label": "A",
+          "content": "负责管理和维护数据库"
+        },
+        {
+          "label": "B",
+          "content": "专门用于制作演示文稿"
+        },
+        {
+          "label": "C",
+          "content": "负责替代计算机硬件"
+        },
+        {
+          "label": "D",
+          "content": "只能用于浏览网页"
+        }
+      ],
+      "answer": [
+        "A"
+      ],
+      "knowledge_points": [
+        {
+          "code": "30101",
+          "is_primary": true,
+          "weight": "1.00"
+        }
+      ],
+      "source": {
+        "name": "批量导入测试题",
+        "year": 2027,
+        "note": "用于验证 JSON 导入命令的单选题样例"
+      }
+    },
+    {
+      "import_code": "A1S3-2027-30101-003",
+      "question_type": "multiple",
+      "difficulty": 2,
+      "content": "下列哪些属于数据库管理系统通常提供的功能？",
+      "analysis": "DBMS 通常提供数据定义、数据操纵、数据查询以及数据控制等功能。",
+      "chapter_code": "ch01",
+      "options": [
+        {
+          "label": "A",
+          "content": "数据定义"
+        },
+        {
+          "label": "B",
+          "content": "数据查询与更新"
+        },
+        {
+          "label": "C",
+          "content": "数据安全控制"
+        },
+        {
+          "label": "D",
+          "content": "计算机物理显示器维修"
+        }
+      ],
+      "answer": [
+        "A",
+        "B",
+        "C"
+      ],
+      "knowledge_points": [
+        {
+          "code": "30101",
+          "is_primary": true,
+          "weight": "1.00"
+        }
+      ],
+      "source": {
+        "name": "批量导入测试题",
+        "year": 2027,
+        "note": "用于验证 JSON 导入命令的多选题样例"
+      }
+    },
+    {
+      "import_code": "A1S3-2027-30101-004",
+      "question_type": "multiple",
+      "difficulty": 3,
+      "content": "关于数据库系统的组成，下列说法正确的有哪些？",
+      "analysis": "数据库系统通常包括数据库、数据库管理系统、应用程序和数据库管理员等组成部分，具体划分可按教材口径表述。",
+      "chapter_code": "ch01",
+      "options": [
+        {
+          "label": "A",
+          "content": "数据库"
+        },
+        {
+          "label": "B",
+          "content": "数据库管理系统"
+        },
+        {
+          "label": "C",
+          "content": "数据库应用程序"
+        },
+        {
+          "label": "D",
+          "content": "数据库管理员"
+        }
+      ],
+      "answer": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "knowledge_points": [
+        {
+          "code": "30101",
+          "is_primary": true,
+          "weight": "1.00"
+        }
+      ],
+      "source": {
+        "name": "批量导入测试题",
+        "year": 2027,
+        "note": "用于验证 JSON 导入命令的多选题样例"
+      }
+    },
+    {
+      "import_code": "A1S3-2027-30101-005",
+      "question_type": "judge",
+      "difficulty": 1,
+      "content": "数据库中的数据通常具有结构化、可共享等特点。",
+      "analysis": "数据库中的数据按照一定的数据模型组织，能够供多个用户或应用共享。",
+      "chapter_code": "ch01",
+      "options": [
+        {
+          "label": "A",
+          "content": "正确"
+        },
+        {
+          "label": "B",
+          "content": "错误"
+        }
+      ],
+      "answer": [
+        "A"
+      ],
+      "knowledge_points": [
+        {
+          "code": "30101",
+          "is_primary": true,
+          "weight": "1.00"
+        }
+      ],
+      "source": {
+        "name": "批量导入测试题",
+        "year": 2027,
+        "note": "用于验证 JSON 导入命令的判断题样例"
+      }
+    },
+    {
+      "import_code": "A1S3-2027-30101-006",
+      "question_type": "judge",
+      "difficulty": 2,
+      "content": "数据库管理系统（DBMS）属于应用软件，而不是系统软件。",
+      "analysis": "数据库管理系统通常归类为系统软件，为应用程序和用户提供数据库管理服务。",
+      "chapter_code": "ch01",
+      "options": [
+        {
+          "label": "A",
+          "content": "正确"
+        },
+        {
+          "label": "B",
+          "content": "错误"
+        }
+      ],
+      "answer": [
+        "B"
+      ],
+      "knowledge_points": [
+        {
+          "code": "30101",
+          "is_primary": true,
+          "weight": "1.00"
+        }
+      ],
+      "source": {
+        "name": "批量导入测试题",
+        "year": 2027,
+        "note": "用于验证 JSON 导入命令的判断题样例"
+      }
+    }
+  ]
+}
