@@ -7,6 +7,7 @@ from django.db import IntegrityError, transaction
 
 # 导入 Django REST Framework 的序列化工具。
 from rest_framework import serializers
+from rest_framework.exceptions import APIException
 
 # 导入科目、章节、知识点和题型定义。
 from catalog.models import (
@@ -504,9 +505,8 @@ class QuestionCreateSerializer(
             user = None
 
         try:
-            # 使用嵌套事务保存题目主体，便于处理唯一约束并发冲突。
+            # 内层 savepoint 让唯一约束失败后可安全转换成 API 错误。
             with transaction.atomic():
-                # 创建题目主体；状态固定为草稿，不接受客户端指定。
                 question = Question.objects.create(
                     **validated_data,
                     analysis=analysis,
@@ -518,46 +518,45 @@ class QuestionCreateSerializer(
                     updated_by=user,
                 )
 
-        except IntegrityError:
-            # 唯一约束冲突后，检查是否由导入编号并发重复造成。
+                QuestionOption.objects.bulk_create([
+                    QuestionOption(
+                        question=question,
+                        label=item["label"],
+                        content=item["content"],
+                        is_correct=item["is_correct"],
+                        sort_order=index,
+                    )
+                    for index, item in enumerate(
+                        sorted(options, key=lambda item: item["label"])
+                    )
+                ])
+
+                QuestionKnowledgePoint.objects.bulk_create([
+                    QuestionKnowledgePoint(
+                        question=question,
+                        knowledge_point=knowledge_map[item["knowledge_point"]],
+                        is_primary=item["is_primary"],
+                        weight=item["weight"],
+                    )
+                    for item in knowledge_points
+                ])
+        except IntegrityError as exc:
+            # 唯一键冲突可能发生在并发导入或子表批量写入；响应冲突而不泄漏 SQL。
             import_code = validated_data.get("import_code")
             subject = validated_data.get("subject")
-
             if import_code and Question.objects.filter(
-                subject=subject,
-                import_code=import_code,
+                subject=subject, import_code=import_code
             ).exists():
                 raise serializers.ValidationError({
                     "import_code": "当前科目已经存在该导入编号。"
-                })
+                }) from exc
 
-            # 其他数据库完整性错误不应伪装成导入编号错误。
-            raise
+            class ConstraintConflict(APIException):
+                status_code = 409
+                default_detail = "题目数据与数据库约束冲突，请检查选项或知识点后重试。"
+                default_code = "constraint_conflict"
 
-        # 按 A、B、C、D 的顺序批量创建选项。
-        QuestionOption.objects.bulk_create([
-            QuestionOption(
-                question=question,
-                label=item["label"],
-                content=item["content"],
-                is_correct=item["is_correct"],
-                sort_order=index,
-            )
-            for index, item in enumerate(
-                sorted(options, key=lambda item: item["label"])
-            )
-        ])
-
-        # 批量创建题目与知识点关联。
-        QuestionKnowledgePoint.objects.bulk_create([
-            QuestionKnowledgePoint(
-                question=question,
-                knowledge_point=knowledge_map[item["knowledge_point"]],
-                is_primary=item["is_primary"],
-                weight=item["weight"],
-            )
-            for item in knowledge_points
-        ])
+            raise ConstraintConflict() from exc
 
         # 返回新建题目对象，供视图层使用详情 Serializer 返回。
         return question

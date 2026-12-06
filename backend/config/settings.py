@@ -43,6 +43,7 @@ INSTALLED_APPS = [
 
     # 第三方应用
     "rest_framework",
+    "rest_framework.authtoken",
 
     # 自己的应用
     "accounts",
@@ -143,3 +144,12 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # 使用自定义用户模型
 AUTH_USER_MODEL = "accounts.User"
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework.authentication.TokenAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "rest_framework.permissions.IsAuthenticated",
+    ],
+}

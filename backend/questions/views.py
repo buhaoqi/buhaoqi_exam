@@ -10,6 +10,8 @@ from rest_framework.exceptions import ValidationError
 
 # 导入 DRF 管理员权限。
 from rest_framework.permissions import IsAdminUser
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.generics import CreateAPIView, ListAPIView
 
 # 导入题目模型。
 from .models import Question
@@ -23,6 +25,8 @@ from .serializers import (
 
 # 导入题目分页类。
 from .pagination import QuestionPagination
+from .models import AnswerAttempt
+from .answer_serializers import AnswerAttemptSerializer, AnswerSubmitSerializer
 
 
 # 定义题目列表和新增题目 API 视图。
@@ -189,3 +193,23 @@ class QuestionDetailView(RetrieveAPIView):
             "options",
             "knowledge_relations__knowledge_point",
         )
+
+
+class AnswerSubmitView(CreateAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = AnswerSubmitSerializer
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        attempt = serializer.save()
+        return Response(AnswerAttemptSerializer(attempt).data, status=status.HTTP_201_CREATED)
+
+
+class AnswerHistoryView(ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = AnswerAttemptSerializer
+    pagination_class = QuestionPagination
+
+    def get_queryset(self):
+        return AnswerAttempt.objects.filter(user=self.request.user).select_related("question").prefetch_related("question__options")

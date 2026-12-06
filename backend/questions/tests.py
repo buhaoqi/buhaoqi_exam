@@ -13,7 +13,10 @@ from catalog.models import (
 )
 from .models import Question, QuestionOption, QuestionKnowledgePoint
 from .services import validate_question_options, validate_published_question
+from .models import AnswerAttempt
 from django.core.exceptions import ValidationError
+from unittest.mock import patch
+from django.db import IntegrityError
 from django.forms.models import inlineformset_factory
 from .admin import QuestionOptionInlineFormSet, QuestionKnowledgePointInlineFormSet
 
@@ -73,7 +76,7 @@ class QuestionCreateAPITests(TestCase):
 
     def test_requires_admin_permission(self):
         self.client.force_authenticate(user=None)
-        self.assertEqual(self.client.post("/api/questions/", self.payload(), format="json").status_code, 403)
+        self.assertEqual(self.client.post("/api/questions/", self.payload(), format="json").status_code, 401)
 
     def test_create_returns_complete_detail(self):
         response = self.client.post("/api/questions/", self.payload(), format="json")
@@ -111,6 +114,22 @@ class QuestionCreateAPITests(TestCase):
         response = self.client.post("/api/questions/", self.payload(content="重复题目"), format="json")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Question.objects.count(), 1)
+
+    @patch("questions.serializers.QuestionOption.objects.bulk_create", side_effect=IntegrityError("unique option conflict"))
+    def test_option_constraint_conflict_returns_409_and_rolls_back(self, _mock_bulk_create):
+        response = self.client.post("/api/questions/", self.payload(), format="json")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(Question.objects.count(), 0)
+        self.assertEqual(QuestionOption.objects.count(), 0)
+        self.assertEqual(QuestionKnowledgePoint.objects.count(), 0)
+
+    @patch("questions.serializers.QuestionKnowledgePoint.objects.bulk_create", side_effect=IntegrityError("unique knowledge conflict"))
+    def test_knowledge_constraint_conflict_rolls_back_question_and_options(self, _mock_bulk_create):
+        response = self.client.post("/api/questions/", self.payload(), format="json")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(Question.objects.count(), 0)
+        self.assertEqual(QuestionOption.objects.count(), 0)
+        self.assertEqual(QuestionKnowledgePoint.objects.count(), 0)
 
     def test_shared_publishing_rules_reject_wrong_judge_labels(self):
         with self.assertRaises(ValidationError):
@@ -196,4 +215,55 @@ class QuestionCreateAPITests(TestCase):
         }
         formset = FormSet(data, instance=question, prefix="knowledge_relations")
         self.assertFalse(formset.is_valid())
+
+
+class StudentAnswerTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        QuestionCreateAPITests.setUpTestData.__func__(cls)
+
+    def setUp(self):
+        from rest_framework.authtoken.models import Token
+        self.student = get_user_model().objects.create_user(
+            username="student", password="StudentPass_928!"
+        )
+        self.token = Token.objects.create(user=self.student)
+        self.client = APIClient()
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {self.token.key}")
+
+    def create_published_question(self):
+        question = Question.objects.create(
+            subject=self.subject, chapter=self.chapter, question_type="single",
+            content="题目", status="published",
+        )
+        for label, correct in [("A", True), ("B", False), ("C", False), ("D", False)]:
+            QuestionOption.objects.create(question=question, label=label, content=label, is_correct=correct)
+        return question
+
+    def test_submit_answer_is_server_scored_and_history_is_private(self):
+        from rest_framework.authtoken.models import Token
+        question = self.create_published_question()
+        response = self.client.post("/api/questions/answers/", {
+            "question": question.pk, "selected_labels": ["A"], "elapsed_seconds": 9,
+        }, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertTrue(response.data["is_correct"])
+        self.assertEqual(AnswerAttempt.objects.get().user, self.student)
+
+        other = get_user_model().objects.create_user(username="other", password="OtherPass_928!")
+        token = Token.objects.create(user=other)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        history = self.client.get("/api/questions/answers/history/")
+        self.assertEqual(history.data["count"], 0)
+
+    def test_rejects_unpublished_question_and_invalid_answer_shape(self):
+        question = Question.objects.create(
+            subject=self.subject, chapter=self.chapter, question_type="single",
+            content="草稿题",
+        )
+        response = self.client.post("/api/questions/answers/", {
+            "question": question.pk, "selected_labels": ["A"],
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(AnswerAttempt.objects.count(), 0)
 

@@ -312,3 +312,27 @@ class QuestionKnowledgePoint(models.Model):
             f"题目 {self.question_id} - "
             f"{self.knowledge_point.name}"
         )
+
+
+class AnswerAttempt(models.Model):
+    """学生每次提交答案的记录；正确性由服务端判定。"""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="answer_attempts", verbose_name="学生",
+    )
+    question = models.ForeignKey(
+        Question, on_delete=models.PROTECT,
+        related_name="answer_attempts", verbose_name="题目",
+    )
+    selected_labels = models.JSONField(default=list, verbose_name="所选选项")
+    is_correct = models.BooleanField(verbose_name="是否答对")
+    elapsed_seconds = models.PositiveIntegerField(default=0, verbose_name="作答秒数")
+    answered_at = models.DateTimeField(auto_now_add=True, verbose_name="作答时间")
+
+    class Meta:
+        ordering = ["-answered_at", "-id"]
+        indexes = [models.Index(fields=["user", "answered_at"])]
+
+    def __str__(self):
+        return f"{self.user_id} - {self.question_id} - {self.is_correct}"
