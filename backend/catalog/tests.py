@@ -6,6 +6,8 @@ from questions.models import Question, QuestionOption
 from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
 from rest_framework.authtoken.models import Token
+from django.utils import timezone
+from datetime import timedelta
 
 
 class ExamPaperConfigurationTests(TestCase):
@@ -81,5 +83,21 @@ class ExamSessionFlowTests(TestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=other).key}")
         response = self.client.get(f"/api/catalog/exam-sessions/{session.pk}/")
         self.assertEqual(response.status_code, 404)
+
+    def test_timeout_auto_submits_and_locks_answers(self):
+        start = self.client.post("/api/catalog/exam-sessions/", {"paper": self.paper.pk}, format="json")
+        session = ExamSession.objects.get(pk=start.data["id"])
+        session.paper.duration_minutes = 1
+        session.paper.save(update_fields=["duration_minutes"])
+        session.started_at = timezone.now() - timedelta(minutes=2)
+        session.save(update_fields=["started_at"])
+
+        response = self.client.post(f"/api/catalog/exam-sessions/{session.pk}/answers/", {
+            "question": start.data["items"][0]["question_id"], "selected_labels": ["A"],
+        }, format="json")
+        self.assertEqual(response.status_code, 409)
+        session.refresh_from_db()
+        self.assertEqual(session.status, ExamSession.Status.SUBMITTED)
+        self.assertEqual(session.score, 0)
 
 # Create your tests here.

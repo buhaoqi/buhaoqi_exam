@@ -1,4 +1,5 @@
 import random
+from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
@@ -9,6 +10,29 @@ from rest_framework.views import APIView
 
 from questions.models import Question, QuestionStatus
 from .models import ExamPaper, ExamSession, ExamSessionQuestion
+
+
+def submit_session(session):
+    score = 0
+    for item in session.items.select_related("question").prefetch_related("question__options"):
+        correct = set(item.question.options.filter(is_correct=True).values_list("label", flat=True))
+        item.is_correct = bool(item.selected_labels) and set(item.selected_labels) == correct
+        item.earned_points = item.points if item.is_correct else 0
+        score += item.earned_points
+        item.save(update_fields=["is_correct", "earned_points"])
+    session.status = ExamSession.Status.SUBMITTED
+    session.submitted_at = timezone.now()
+    session.score = score
+    session.save(update_fields=["status", "submitted_at", "score"])
+    return session
+
+
+def expire_session_if_needed(session):
+    deadline = session.started_at + timedelta(minutes=session.paper.duration_minutes)
+    if session.status == ExamSession.Status.IN_PROGRESS and timezone.now() >= deadline:
+        submit_session(session)
+        return True
+    return False
 
 
 def session_payload(session, reveal=False):
@@ -94,6 +118,7 @@ class ExamSessionDetailView(APIView):
 
     def get(self, request, pk):
         session = self.get_object(request, pk)
+        expire_session_if_needed(session)
         return Response(session_payload(session, reveal=session.status == ExamSession.Status.SUBMITTED))
 
 
@@ -101,6 +126,11 @@ class ExamSessionAnswerView(ExamSessionDetailView):
     @transaction.atomic
     def post(self, request, pk):
         session = self.get_object(request, pk)
+        if expire_session_if_needed(session):
+            return Response({
+                "detail": "考试时间已到，系统已自动交卷。",
+                "result": session_payload(session, reveal=True),
+            }, status= status.HTTP_409_CONFLICT)
         if session.status != ExamSession.Status.IN_PROGRESS:
             raise ValidationError({"session": "考试已交卷，不能再修改答案。"})
         question_id = request.data.get("question")
@@ -129,15 +159,5 @@ class ExamSessionSubmitView(ExamSessionDetailView):
         session = self.get_object(request, pk)
         if session.status == ExamSession.Status.SUBMITTED:
             return Response(session_payload(session, reveal=True))
-        score = 0
-        for item in session.items.select_related("question").prefetch_related("question__options"):
-            correct = set(item.question.options.filter(is_correct=True).values_list("label", flat=True))
-            item.is_correct = bool(item.selected_labels) and set(item.selected_labels) == correct
-            item.earned_points = item.points if item.is_correct else 0
-            score += item.earned_points
-            item.save(update_fields=["is_correct", "earned_points"])
-        session.status = ExamSession.Status.SUBMITTED
-        session.submitted_at = timezone.now()
-        session.score = score
-        session.save(update_fields=["status", "submitted_at", "score"])
+        submit_session(session)
         return Response(session_payload(session, reveal=True))
