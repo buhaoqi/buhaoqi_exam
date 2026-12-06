@@ -317,3 +317,17 @@ class StudentAnswerTests(TestCase):
         invalid = self.client.get("/api/questions/practice/questions/?chapter=abc")
         self.assertEqual(invalid.status_code, 400)
 
+    def test_student_catalog_only_contains_published_active_exam_structure(self):
+        self.subject.exam_season.status = "published"
+        self.subject.exam_season.save(update_fields=["status"])
+        response = self.client.get("/api/catalog/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        season = response.data[0]["seasons"][0]
+        self.assertEqual(season["subjects"][0]["id"], self.subject.pk)
+        self.assertEqual(season["subjects"][0]["chapters"][0]["knowledge_points"][0]["id"], self.point.pk)
+
+        self.subject.exam_season.status = "draft"
+        self.subject.exam_season.save(update_fields=["status"])
+        self.assertEqual(self.client.get("/api/catalog/").data, [])
+
