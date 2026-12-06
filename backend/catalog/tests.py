@@ -76,6 +76,18 @@ class ExamSessionFlowTests(TestCase):
         self.assertEqual([item["question_id"] for item in result.data["items"]], initial_ids)
         self.assertEqual(result.data["status"], "submitted")
         self.assertEqual(self.client.post(f"/api/catalog/exam-sessions/{session_id}/submit/").data["score"], 4)
+        locked = self.client.post(f"/api/catalog/exam-sessions/{session_id}/answers/", {
+            "question": initial_ids[0], "selected_labels": ["B"],
+        }, format="json")
+        self.assertEqual(locked.status_code, 400)
+
+    def test_start_rejects_when_question_pool_is_too_small(self):
+        single = ExamPaperSection.objects.get(paper=self.paper, question_type="single")
+        single.question_count = 5
+        single.save(update_fields=["question_count"])
+        response = self.client.post("/api/catalog/exam-sessions/", {"paper": self.paper.pk}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(ExamSession.objects.filter(user=self.user).count(), 0)
 
     def test_cannot_access_another_students_exam(self):
         session = ExamSession.objects.create(user=self.user, paper=self.paper)
@@ -108,5 +120,9 @@ class ExamSessionFlowTests(TestCase):
         session.refresh_from_db()
         self.assertEqual(session.status, ExamSession.Status.SUBMITTED)
         self.assertEqual(session.score, 0)
+        result = self.client.get(f"/api/catalog/exam-sessions/{session.pk}/")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.data["status"], "submitted")
+        self.assertTrue(all("correct_labels" in item for item in result.data["items"]))
 
 # Create your tests here.

@@ -61,6 +61,11 @@ curl -X POST http://127.0.0.1:8000/api/accounts/login/ \
 | POST | `/api/accounts/login/` | 公开 | 登录并取得 token |
 | POST | `/api/accounts/logout/` | 登录学生 | 注销当前 token |
 | GET | `/api/catalog/` | 登录学生 | 获取启用产品、已发布考季、科目、章节和知识点目录 |
+| POST | `/api/catalog/exam-sessions/` | 登录学生 | 按已发布试卷配置开始模拟考试并固定抽题 |
+| GET | `/api/catalog/exam-sessions/` | 登录学生 | 查看本人最近 50 场考试 |
+| GET | `/api/catalog/exam-sessions/<id>/` | 登录学生 | 查看本人考试；交卷后显示正确答案和解析 |
+| POST | `/api/catalog/exam-sessions/<id>/answers/` | 登录学生 | 保存本场一道题的答案 |
+| POST | `/api/catalog/exam-sessions/<id>/submit/` | 登录学生 | 提交考试并查看计分结果 |
 | GET | `/api/questions/practice/questions/` | 登录学生 | 浏览已发布题目，支持筛选 |
 | GET | `/api/questions/practice/questions/<id>/` | 登录学生 | 查看练习题，不返回正确答案或解析 |
 | POST | `/api/questions/answers/` | 登录学生 | 提交答案，服务端判分并记录 |
@@ -100,6 +105,8 @@ curl -X POST http://127.0.0.1:8000/api/questions/answers/ \
 ```
 
 服务端只接受已发布题目，正确答案和学生身份均由服务端确定。响应包含 `is_correct`、`correct_labels` 和 `analysis`。
+
+开始模拟考试请求：`{"paper": 3}`。考试时系统按试卷各题型配置随机抽题，并固定题目、顺序和分值。考试过程中，答案请求示例为 `{"question": 12, "selected_labels": ["A"]}`。交卷后服务端评分；单选、判断和多选题均为完全答对才得该题分值，否则 0 分。未作答得 0 分。考试超时会自动交卷；超时后的答案修改返回 409。交卷后不能继续修改答案，重复交卷会返回已有结果。考试历史、详情和答案写入均限定在当前登录学生名下。
 
 ## 分页和错误格式
 
