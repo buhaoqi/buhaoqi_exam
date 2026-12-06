@@ -105,6 +105,19 @@ class ExamSessionFlowTests(TestCase):
         self.assertEqual(len(response.data), 1)
         self.assertEqual(response.data[0]["id"], own.pk)
 
+    def test_student_paper_list_returns_only_available_papers_and_config(self):
+        response = self.client.get("/api/catalog/exam-papers/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data), 1)
+        paper = response.data[0]
+        self.assertEqual(paper["total_score"], 7)
+        self.assertEqual(paper["total_questions"], 3)
+        self.assertEqual(len(paper["sections"]), 3)
+        filtered = self.client.get(f"/api/catalog/exam-papers/?product={self.paper.exam_season.product_id}")
+        self.assertEqual(len(filtered.data), 1)
+        invalid = self.client.get("/api/catalog/exam-papers/?year=nope")
+        self.assertEqual(invalid.status_code, 400)
+
     def test_timeout_auto_submits_and_locks_answers(self):
         start = self.client.post("/api/catalog/exam-sessions/", {"paper": self.paper.pk}, format="json")
         session = ExamSession.objects.get(pk=start.data["id"])

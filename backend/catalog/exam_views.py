@@ -35,6 +35,45 @@ def expire_session_if_needed(session):
     return False
 
 
+class ExamPaperListView(APIView):
+    """列出学生可参加的模拟试卷及其分值结构。"""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        papers = ExamPaper.objects.filter(
+            status=ExamPaper.Status.PUBLISHED,
+            exam_season__status="published",
+            exam_season__product__is_active=True,
+        ).select_related("exam_season", "exam_season__product").prefetch_related("sections")
+        for param, field in (
+            ("product", "exam_season__product_id"),
+            ("year", "exam_season__year"),
+        ):
+            value = request.query_params.get(param)
+            if value:
+                if not value.isdigit() or int(value) < 1:
+                    raise ValidationError({param: "必须是正整数。"})
+                papers = papers.filter(**{field: int(value)})
+        data = [{
+            "id": paper.pk,
+            "name": paper.name,
+            "product_id": paper.exam_season.product_id,
+            "product_name": paper.exam_season.product.name,
+            "year": paper.exam_season.year,
+            "season_id": paper.exam_season_id,
+            "duration_minutes": paper.duration_minutes,
+            "total_questions": paper.total_questions,
+            "total_score": paper.total_score,
+            "sections": [{
+                "question_type": section.question_type,
+                "question_type_display": section.get_question_type_display(),
+                "question_count": section.question_count,
+                "points_per_question": section.points_per_question,
+            } for section in paper.sections.all()],
+        } for paper in papers.order_by("-exam_season__year", "id")]
+        return Response(data)
+
+
 def session_payload(session, reveal=False):
     items = []
     for item in session.items.select_related("question").prefetch_related("question__options"):
