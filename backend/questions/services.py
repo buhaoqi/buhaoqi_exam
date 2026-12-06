@@ -22,16 +22,29 @@ def validate_question_options(question_type, options):
         raise ValidationError("多选题至少需要两个正确答案。")
 
 
-def validate_published_question(question, options, knowledge_points):
-    """发布题目的完整规则，由所有管理写入路径调用。"""
-    validate_question_options(question.question_type, options)
+def validate_published_question(question, options=None, knowledge_points=None):
+    """发布题目的完整规则；允许后台分表单校验可用部分。"""
+    if options is not None:
+        validate_question_options(question.question_type, options)
     if not question.content.strip():
         raise ValidationError({"content": "题干不能为空。"})
     if question.chapter_id and question.chapter.subject_id != question.subject_id:
         raise ValidationError({"chapter": "所选章节不属于当前考试科目。"})
+    if not question.subject.is_active:
+        raise ValidationError({"subject": "当前考试科目已停用。"})
+    if question.chapter_id and not question.chapter.is_active:
+        raise ValidationError({"chapter": "所选章节已停用。"})
+    if not question.subject.exam_season.allowed_question_types.filter(
+        question_type=question.question_type
+    ).exists():
+        raise ValidationError({"question_type": "当前考试年度尚未配置该题型。"})
+    if knowledge_points is None:
+        return
     if not knowledge_points:
         raise ValidationError({"knowledge_points": "发布题目必须关联知识点。"})
     if sum(bool(item.get("is_primary")) for item in knowledge_points) != 1:
         raise ValidationError({"knowledge_points": "发布题目必须且只能设置一个主要考点。"})
     if any(item["knowledge_point"].subject_id != question.subject_id for item in knowledge_points):
         raise ValidationError({"knowledge_points": "知识点必须属于题目所属科目。"})
+    if any(not item["knowledge_point"].is_active for item in knowledge_points):
+        raise ValidationError({"knowledge_points": "已停用的知识点不能用于发布题目。"})

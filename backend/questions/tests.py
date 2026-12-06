@@ -12,8 +12,10 @@ from catalog.models import (
     QuestionType,
 )
 from .models import Question, QuestionOption, QuestionKnowledgePoint
-from .services import validate_question_options
+from .services import validate_question_options, validate_published_question
 from django.core.exceptions import ValidationError
+from django.forms.models import inlineformset_factory
+from .admin import QuestionOptionInlineFormSet, QuestionKnowledgePointInlineFormSet
 
 
 class QuestionCreateAPITests(TestCase):
@@ -123,4 +125,75 @@ class QuestionCreateAPITests(TestCase):
                 {"label": "A", "content": "甲", "is_correct": True},
                 {"label": "B", "content": "乙", "is_correct": False},
             ])
+
+    def test_publishing_requires_exactly_one_primary_knowledge_point(self):
+        question = Question(
+            subject=self.subject, chapter=self.chapter,
+            question_type="single", content="题干",
+        )
+        options = self.payload()["options"]
+        with self.assertRaises(ValidationError):
+            validate_published_question(question, options, [])
+
+    def test_publishing_rejects_disabled_knowledge_point(self):
+        question = Question(
+            subject=self.subject, chapter=self.chapter,
+            question_type="single", content="题干",
+        )
+        self.point.is_active = False
+        self.point.save(update_fields=["is_active"])
+        with self.assertRaises(ValidationError):
+            validate_published_question(
+                question,
+                self.payload()["options"],
+                [{"knowledge_point": self.point, "is_primary": True}],
+            )
+
+    def test_admin_option_inline_rejects_invalid_published_judge(self):
+        question = Question.objects.create(
+            subject=self.subject, chapter=self.chapter,
+            question_type="judge", content="判断题", status="published",
+        )
+        FormSet = inlineformset_factory(
+            Question, QuestionOption, formset=QuestionOptionInlineFormSet,
+            fields=("label", "content", "is_correct", "sort_order"), extra=0,
+        )
+        data = {
+            "options-TOTAL_FORMS": "2", "options-INITIAL_FORMS": "0",
+            "options-MIN_NUM_FORMS": "0", "options-MAX_NUM_FORMS": "1000",
+            "options-0-label": "A", "options-0-content": "是",
+            "options-0-is_correct": "on", "options-0-sort_order": "0",
+            "options-1-label": "B", "options-1-content": "否",
+            "options-1-sort_order": "1",
+        }
+        formset = FormSet(data, instance=question, prefix="options")
+        self.assertFalse(formset.is_valid())
+
+    def test_admin_knowledge_inline_rejects_foreign_subject_point(self):
+        question = Question.objects.create(
+            subject=self.subject, chapter=self.chapter,
+            question_type="single", content="单选题", status="published",
+        )
+        foreign_subject = Subject.objects.create(
+            exam_season=self.subject.exam_season, code="OTHER2", name="另一科目"
+        )
+        foreign_point = KnowledgePoint.objects.create(
+            subject=foreign_subject, code="K3", name="异科知识点"
+        )
+        FormSet = inlineformset_factory(
+            Question, QuestionKnowledgePoint,
+            formset=QuestionKnowledgePointInlineFormSet,
+            fields=("knowledge_point", "is_primary", "weight"), extra=0,
+        )
+        data = {
+            "knowledge_relations-TOTAL_FORMS": "1",
+            "knowledge_relations-INITIAL_FORMS": "0",
+            "knowledge_relations-MIN_NUM_FORMS": "0",
+            "knowledge_relations-MAX_NUM_FORMS": "1000",
+            "knowledge_relations-0-knowledge_point": str(foreign_point.pk),
+            "knowledge_relations-0-is_primary": "on",
+            "knowledge_relations-0-weight": "1.00",
+        }
+        formset = FormSet(data, instance=question, prefix="knowledge_relations")
+        self.assertFalse(formset.is_valid())
 

@@ -14,7 +14,7 @@ from .models import (
     QuestionStatus,
     Difficulty,
 )
-from .services import validate_question_options
+from .services import validate_published_question
 
 class QuestionOptionInlineFormSet(BaseInlineFormSet):
     """发布试题时校验选项和正确答案"""
@@ -43,7 +43,10 @@ class QuestionOptionInlineFormSet(BaseInlineFormSet):
             if data.get("content"):
                 options.append(data)
 
-        validate_question_options(self.instance.question_type, options)
+        try:
+            validate_published_question(self.instance, options=options)
+        except ValidationError as exc:
+            raise ValidationError(exc.messages)
 
 
 class QuestionKnowledgePointInlineFormSet(BaseInlineFormSet):
@@ -72,16 +75,10 @@ class QuestionKnowledgePointInlineFormSet(BaseInlineFormSet):
             if data.get("knowledge_point"):
                 items.append(data)
 
-        primary_count = sum(
-            1 for item in items
-            if item.get("is_primary")
-        )
-
-        if not items:
-            raise ValidationError("发布题目必须关联知识点。")
-
-        if primary_count != 1:
-            raise ValidationError("发布题目必须且只能设置一个主要考点。")
+        try:
+            validate_published_question(self.instance, knowledge_points=items)
+        except ValidationError as exc:
+            raise ValidationError(exc.messages)
 
 class QuestionOptionInline(admin.TabularInline):
     model = QuestionOption
