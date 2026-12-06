@@ -336,3 +336,25 @@ class AnswerAttempt(models.Model):
 
     def __str__(self):
         return f"{self.user_id} - {self.question_id} - {self.is_correct}"
+
+
+class QuestionBookmark(models.Model):
+    """学生收藏题目。"""
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name="question_bookmarks", verbose_name="学生",
+    )
+    question = models.ForeignKey(
+        Question, on_delete=models.CASCADE,
+        related_name="bookmarks", verbose_name="题目",
+    )
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="收藏时间")
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [models.UniqueConstraint(
+            fields=["user", "question"], name="unique_question_bookmark_per_user"
+        )]
+
+    def __str__(self):
+        return f"{self.user_id} 收藏题目 {self.question_id}"

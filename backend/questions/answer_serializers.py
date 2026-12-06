@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import AnswerAttempt, Question, QuestionOption, QuestionStatus
+from .models import AnswerAttempt, Question, QuestionBookmark, QuestionOption, QuestionStatus
 
 
 class AnswerSubmitSerializer(serializers.Serializer):
@@ -48,3 +48,15 @@ class AnswerAttemptSerializer(serializers.ModelSerializer):
 
     def get_correct_labels(self, obj):
         return list(obj.question.options.filter(is_correct=True).order_by("label").values_list("label", flat=True))
+
+
+class QuestionBookmarkSerializer(serializers.ModelSerializer):
+    question_detail = serializers.SerializerMethodField()
+
+    class Meta:
+        model = QuestionBookmark
+        fields = ["id", "question", "question_detail", "created_at"]
+
+    def get_question_detail(self, obj):
+        from .serializers import PracticeQuestionSerializer
+        return PracticeQuestionSerializer(obj.question, context=self.context).data

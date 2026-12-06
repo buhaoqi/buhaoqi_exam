@@ -335,3 +335,18 @@ class StudentAnswerTests(TestCase):
         self.subject.exam_season.save(update_fields=["status"])
         self.assertEqual(self.client.get("/api/catalog/").data, [])
 
+    def test_bookmarks_are_idempotent_private_and_removable(self):
+        question = self.create_published_question()
+        first = self.client.post("/api/questions/bookmarks/", {"question": question.pk}, format="json")
+        again = self.client.post("/api/questions/bookmarks/", {"question": question.pk}, format="json")
+        self.assertEqual(first.status_code, 201)
+        self.assertEqual(again.data["id"], first.data["id"])
+        self.assertNotIn("analysis", first.data["question_detail"])
+        self.assertEqual(self.client.get("/api/questions/bookmarks/").data["count"], 1)
+
+        from rest_framework.authtoken.models import Token
+        other = get_user_model().objects.create_user(username="bookmark_other", password="OtherPass_928!")
+        self.client.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=other).key}")
+        self.assertEqual(self.client.get("/api/questions/bookmarks/").data["count"], 0)
+        self.assertEqual(self.client.delete(f"/api/questions/bookmarks/{first.data['id']}/").status_code, 404)
+

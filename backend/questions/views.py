@@ -29,9 +29,9 @@ from .serializers import (
 
 # 导入题目分页类。
 from .pagination import QuestionPagination
-from .models import AnswerAttempt
+from .models import AnswerAttempt, QuestionBookmark
 from catalog.models import KnowledgePoint
-from .answer_serializers import AnswerAttemptSerializer, AnswerSubmitSerializer
+from .answer_serializers import AnswerAttemptSerializer, AnswerSubmitSerializer, QuestionBookmarkSerializer
 
 
 # 定义题目列表和新增题目 API 视图。
@@ -296,6 +296,38 @@ class ReviewRecommendationsView(APIView):
             "unresolved_mistakes": AnswerAttemptSerializer(queryset, many=True).data,
             "basis": "根据本人历史答题正确率和最近一次仍答错的题目生成。",
         })
+
+
+class BookmarkListCreateView(ListAPIView):
+    permission_classes = [IsAuthenticated]
+    serializer_class = QuestionBookmarkSerializer
+    pagination_class = QuestionPagination
+
+    def get_queryset(self):
+        return QuestionBookmark.objects.filter(
+            user=self.request.user,
+            question__status="published",
+        ).select_related("question", "question__subject", "question__chapter").prefetch_related("question__options")
+
+    def post(self, request, *args, **kwargs):
+        question_id = request.data.get("question")
+        if not str(question_id or "").isdigit() or int(question_id) < 1:
+            raise ValidationError({"question": "请提供有效题目 ID。"})
+        question = Question.objects.filter(pk=question_id, status="published").first()
+        if question is None:
+            raise ValidationError({"question": "题目不存在或未发布。"})
+        bookmark, _ = QuestionBookmark.objects.get_or_create(user=request.user, question=question)
+        return Response(QuestionBookmarkSerializer(bookmark, context=self.get_serializer_context()).data, status=status.HTTP_201_CREATED)
+
+
+class BookmarkDeleteView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk):
+        deleted, _ = QuestionBookmark.objects.filter(user=request.user, pk=pk).delete()
+        if not deleted:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class PracticeQuestionListView(ListAPIView):
